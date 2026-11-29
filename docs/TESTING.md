@@ -2,7 +2,9 @@
 
 ## Verified scope
 
-The experimental 1.1.0-beta.1 was checked on Apple Silicon with macOS 27.2.1 (26B131). Release and debug builds compile with warnings as errors. Verification passed 104 Swift assertions, disposable signed installation/rollback fixtures, shell syntax checks, both isolated UI modes, and native hide/window fixtures. Settings tabs were visually checked in light and dark appearances. These checks do not certify real target-app mouse/save interactions, live login approval/migration, or installation of a downloaded app with quarantine intact.
+The experimental 1.1.0-beta.2 is a version and verification refresh of beta.1, with no application-code changes. It was checked on Apple Silicon with macOS 27.2.1 (26B131). Fresh-source release and debug builds compile with warnings as errors. Verification passed 104 Swift assertions, disposable signed installation/rollback fixtures, shell syntax checks, and both isolated UI modes. Native hide/window fixtures and light/dark visual checks passed on beta.1; those unchanged-code results were reused rather than repeated. These checks do not certify real target-app mouse/save interactions, live login approval/migration, or installation of a downloaded app with quarantine intact.
+
+The beta.2 build used Apple Command Line Tools 27.2.0.0.1792721180, Apple Swift 6.4.2 (swiftlang-6.4.2.1.9, clang-2100.4.1.1), and macOS SDK 27.2 (26B118), in Swift 5 language mode. There are no third-party packages or package-manager locks. Source builds use the Apple toolchain selected by `xcrun`; they do not install or pin a machine-wide toolchain. A different selected compiler or SDK is a different build input and requires revalidation.
 
 Builds target macOS 13+, but older macOS runtime behavior and Intel are unvalidated. Private window-server APIs may change between macOS versions. Do not interpret the deployment target as a tested compatibility range.
 
@@ -20,7 +22,7 @@ These fixtures run actual AppKit windows but do not exercise global mouse monito
 
 `./build.sh` compiles the host architecture with warnings as errors and verifies the ad-hoc signature. `./build.sh --debug` produces a separate debug build. Neither installs the app or changes startup entries. A successful new build retains the prior generated app.
 
-`./package.sh` prepares a local ZIP containing the app, installation guide and MIT licence, plus a SHA-256 checksum file. It does not upload or notarize anything. The licence is also inside the app bundle. To check a download, run `shasum -a 256 -c RedClose-1.1.0-beta.1-arm64.zip.sha256` in the directory containing both files. After extraction, run `codesign --verify --strict /path/to/RedClose.app`. An ad-hoc signature is an integrity check, not Apple developer identification or notarization.
+`./package.sh` prepares a local ZIP containing the app, installation guide and MIT licence, plus a SHA-256 checksum file. It does not upload or notarize anything. The licence is also inside the app bundle. To check a download, run `shasum -a 256 -c RedClose-1.1.0-beta.2-arm64.zip.sha256` in the directory containing both files. After extraction, run `codesign --verify --strict /path/to/RedClose.app`. An ad-hoc signature is an integrity check, not Apple developer identification or notarization.
 
 ## Acceptance checks before a stable release
 

@@ -6,7 +6,7 @@ Save prompts stay under the app's control. If window information is uncertain, R
 
 ## Install and start
 
-**Experimental [1.1.0-beta.1 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.1)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
+**Experimental [1.1.0-beta.2 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.2)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
 
 1. Extract the beta ZIP and move **RedClose.app** to `/Applications` or your user's `Applications` folder. No developer tools are needed for the packaged app.
 2. Open it. **This app is ad-hoc signed, not Developer ID signed or notarized.** If macOS blocks a download you trust, use **System Settings → Privacy & Security → Open Anyway**, where available. Managed Macs may prohibit this. RedClose does not remove quarantine or disable security controls. See [Apple's opening guidance](https://support.apple.com/en-us/102445).

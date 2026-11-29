@@ -1,6 +1,6 @@
 REDCLOSE — READ ME FIRST
 
-EXPERIMENTAL 1.1.0-beta.1 — Apple Silicon (arm64) only.
+EXPERIMENTAL 1.1.0-beta.2 — Apple Silicon (arm64) only.
 Builds target macOS 13 or later; runtime checks were performed on macOS
 27.2.1 only. Older systems and Intel are unvalidated. This is not stable.
 
