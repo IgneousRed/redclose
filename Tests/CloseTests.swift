@@ -113,6 +113,25 @@ enum CloseTests {
         expect(state.check(now: 0.31, originalOpen: false, windowCount: 0, dialogOpen: false,
                            serverCount: 0, appHidden: true) == .quit,
                "A hidden sole window can also disappear from AX entirely")
+        state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+        _ = state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0)
+        expect(state.check(now: 0.2, originalOpen: true, windowCount: 1, dialogOpen: false,
+                           serverCount: 0, appHidden: true) == .wait,
+               "A retained original returning while hidden must begin hidden confirmation")
+        expect(state.check(now: 0.31, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .wait,
+               "A hidden reappearance must invalidate the earlier visible empty snapshot")
+        expect(state.check(now: 0.52, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .quit,
+               "A new visible disappearance must receive its own empty confirmation")
+        state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+        _ = state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 1)
+        _ = state.check(now: 0.95, originalOpen: true, windowCount: 1, dialogOpen: false,
+                        serverCount: 0, appHidden: true)
+        expect(state.check(now: 1.2, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 1) == .wait,
+               "A hidden reappearance must reset the earlier visible disappearance grace")
+        expect(state.check(now: 1.3, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .wait,
+               "The new visible close animation must still require empty confirmation")
+        expect(state.check(now: 1.51, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .quit,
+               "The new visible close must finish without inheriting the old animation deadline")
         let app = NSRunningApplication.current
         let click = CloseClick(app: app, window: AXUIElementCreateApplication(app.processIdentifier),
                                buttonFrame: CGRect(x: -100, y: 50, width: 14, height: 14), hiddenCloseAllowed: false)

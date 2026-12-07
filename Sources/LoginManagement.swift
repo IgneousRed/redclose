@@ -121,7 +121,8 @@ final class LoginManagement {
         try FileManager.default.createDirectory(at: legacy.support, withIntermediateDirectories: true)
         let backup = legacy.support.appendingPathComponent("legacy-login-\(UUID().uuidString).plist")
         try source.write(to: backup, options: .atomic)
-        let wasRegistered = status == .enabled || status == .requiresApproval
+        let initialStatus = status
+        let wasRegistered = initialStatus == .enabled || initialStatus == .requiresApproval
         let service = "gui/\(getuid())/local.redclose"
         let wasLegacyLoaded = try operations.launchctl(["print", service]) == 0
         var stoppedLegacy = false

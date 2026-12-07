@@ -25,6 +25,12 @@ struct CloseProgress {
         guard now - started < Timing.savePromptLimit else { return .stop }
         // A save interaction breaks the link between this click and a later hide.
         if dialogOpen { hiddenCloseAllowed = false }
+        // A retained window can reappear in AX while hidden too. Its next
+        // disappearance must not inherit an earlier visible-close confirmation.
+        if originalOpen {
+            empty = nil
+            disappeared = nil
+        }
         if appHidden {
             guard hiddenCloseAllowed, !dialogOpen,
                   windowCount == (originalOpen ? 1 : 0), let serverCount else { return .stop }
@@ -38,8 +44,6 @@ struct CloseProgress {
         }
         hiddenSince = nil
         if originalOpen {
-            empty = nil
-            disappeared = nil
             return dialogOpen || now - started < Timing.cancelGrace ? .wait : .stop
         }
         guard windowCount == 0, let serverCount else { return .stop }

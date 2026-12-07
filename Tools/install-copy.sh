@@ -9,7 +9,9 @@ scratch=$(mktemp -d "$(dirname "$destination")/.redclose-install.XXXXXX")
 backup=""
 cleanup() {
     if [ -n "$backup" ] && [ ! -e "$destination" ] && [ -d "$backup/RedClose.app" ]; then
-        mv "$backup/RedClose.app" "$destination"
+        if ! mv "$backup/RedClose.app" "$destination"; then
+            printf 'Could not restore the previous app; it remains at %s/RedClose.app\n' "$backup" >&2
+        fi
     fi
     rm -rf "$scratch"
 }

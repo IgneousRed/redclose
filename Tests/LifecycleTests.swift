@@ -21,12 +21,19 @@ enum LifecycleTests {
             return (legacy, data)
         }
 
-        for scenario in ["register-fails", "bootout-fails", "registered-bootout-fails", "unregister-fails", "entry-changes", "remove-fails", "success", "not-loaded"] {
+        for scenario in ["register-fails", "bootout-fails", "registered-bootout-fails", "approval-bootout-fails", "unregister-fails", "entry-changes", "remove-fails", "success", "not-loaded"] {
             let (legacy, original) = try fixture(scenario)
             defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: legacy.plist.deletingLastPathComponent().path) }
             var calls: [String] = []
             var operations = LoginOperations()
-            operations.status = { scenario == "registered-bootout-fails" ? .enabled : .notRegistered }
+            var statusReads = 0
+            operations.status = {
+                statusReads += 1
+                if scenario == "approval-bootout-fails" {
+                    return statusReads == 1 ? .requiresApproval : .enabled
+                }
+                return scenario == "registered-bootout-fails" ? .enabled : .notRegistered
+            }
             operations.register = {
                 calls.append("register")
                 if scenario == "register-fails" { throw SetupError.message("registration rejected") }
@@ -63,7 +70,7 @@ enum LifecycleTests {
             }
             if scenario == "register-fails" {
                 expect(calls == ["print", "register"], "A failed registration must not unregister or stop anything")
-            } else if scenario == "registered-bootout-fails" {
+            } else if scenario == "registered-bootout-fails" || scenario == "approval-bootout-fails" {
                 expect(!calls.contains("register") && !calls.contains("unregister"), "Existing registration is never undone")
             } else if scenario == "entry-changes" {
                 expect(!calls.contains("bootstrap") && calls.contains("unregister"), "Do not restart an unrecognized changed entry")

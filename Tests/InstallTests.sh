@@ -37,6 +37,9 @@ mv() {
         */.redclose-install.*/RedClose.app)
             if [ "$failure_mode" = interrupt ]; then kill -TERM "$$"; fi
             return 1 ;;
+        */install.*/RedClose.app)
+            if [ "$failure_mode" = restore-error ]; then return 1; fi
+            /bin/mv "$@" ;;
         *) /bin/mv "$@" ;;
     esac
 }
@@ -51,6 +54,16 @@ for failure_mode in error interrupt; do
     [ "$(cat "$destination/current-marker.txt")" = 'restore current' ]
     [ -z "$(find "$fixture/Applications" -name '.redclose-install.*' -print)" ]
 done
+# If both publication and restoration fail (for example, the destination
+# becomes unwritable), preserve the backup and still clean the staged copy.
+if /bin/sh "$fixture/fail-final-move.sh" restore-error "$source_app" "$destination" "$backup_root/restore-failure" >"$fixture/expected-restore-error.txt" 2>&1; then
+    printf 'FAIL: failed restoration reported success\n' >&2
+    exit 1
+fi
+[ ! -e "$destination" ]
+[ "$(cat "$backup_root"/restore-failure/install.*/RedClose.app/current-marker.txt)" = 'restore current' ]
+[ -z "$(find "$fixture/Applications" -name '.redclose-install.*' -print)" ]
+grep -F 'Could not restore the previous app; it remains at ' "$fixture/expected-restore-error.txt" >/dev/null
 agent="$fixture/legacy.plist"
 /usr/bin/plutil -create xml1 "$agent"
 /usr/bin/plutil -insert Label -string local.redclose "$agent"
@@ -62,4 +75,4 @@ if /bin/sh Tools/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClo
 /usr/bin/plutil -remove Program "$agent"
 /usr/bin/plutil -insert ProgramArguments.1 -string unexpected "$agent"
 if /bin/sh Tools/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"; then exit 1; fi
-printf 'PASS: disposable installation, invalid-build rejection, failed/interrupted replacement recovery, cleanup and strict legacy-entry checks\n'
+printf 'PASS: disposable installation, invalid-build rejection, failed/interrupted replacement recovery, failed-restoration backup/cleanup and strict legacy-entry checks\n'
