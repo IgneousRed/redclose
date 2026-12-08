@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Audit the Git index (default) or an exact revision before public publication.
+
+This is a conservative accidental-disclosure guard, not a secret-scanner guarantee.
+It prints paths and categories, never matching secret values. No files are changed.
+"""
+import argparse
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+RESERVED = {'.private', '.local', '.work', '.vendor', '.tmp', '.deps', '.env',
+            '.DS_Store', '__pycache__', '.venv', 'node_modules', '.ssh', '.aws', '.gnupg'}
+LEGACY_ROOTS = {'docs', 'tests', 'scripts', 'notes', 'todo', 'rework'}
+SECRET = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|'
+                    rb'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|'
+                    rb'AKIA[0-9A-Z]{16}')
+
+
+def git(root, *arguments):
+    return subprocess.check_output(['git', '--no-replace-objects', '-C', str(root),
+                                    *arguments], stderr=subprocess.PIPE)
+
+
+def audit(root, revision=None):
+    if revision:
+        commit = git(root, 'rev-parse', '--verify', revision + '^{commit}').decode().strip()
+        entries = git(root, 'ls-tree', '-rz', commit).split(b'\0')
+    else:
+        entries = git(root, 'ls-files', '--stage', '-z').split(b'\0')
+    errors = []
+    paths = set()
+    for entry in filter(None, entries):
+        metadata, raw_path = entry.split(b'\t', 1)
+        if revision:
+            mode, stage_or_type, oid = metadata.split()
+        else:
+            mode, oid, stage_or_type = metadata.split()
+        path = raw_path.decode('utf-8', errors='surrogateescape')
+        parts = PurePosixPath(path).parts
+        paths.add(path)
+        if (any(part in RESERVED for part in parts) or parts[0] in LEGACY_ROOTS
+                or any(part.startswith('.env.') and not part.endswith(('.example', '.sample', '.template'))
+                       for part in parts)
+                or any(part.lower() in {'credentials.json', 'id_rsa', 'id_ed25519', '.netrc'} for part in parts)):
+            errors.append(path + ': reserved/private/local or unclassified path')
+            continue
+        if not revision and stage_or_type != b'0':
+            errors.append(path + ': unresolved index entry')
+            continue
+        if mode == b'160000':
+            errors.append(path + ': gitlink requires explicit publication review')
+            continue
+        data = git(root, 'cat-file', 'blob', oid.decode())
+        if SECRET.search(data):
+            errors.append(path + ': possible secret')
+        if mode == b'120000':
+            target = data.decode('utf-8', errors='surrogateescape')
+            depth = len(parts) - 1
+            for component in PurePosixPath(target).parts:
+                depth += -1 if component == '..' else (0 if component == '.' else 1)
+                if depth < 0:
+                    break
+            if (target.startswith('/') or depth < 0
+                    or any(part in RESERVED for part in PurePosixPath(target).parts)):
+                errors.append(path + ': symlink escapes source tree')
+    for required in ('LICENSE', 'AGENTS.md', '.gitignore', '.gitattributes'):
+        if required not in paths:
+            errors.append(required + ': required public file missing')
+    # Check committed/indexed metadata, never a different working-tree version.
+    def content(name):
+        return git(root, 'show', (commit + ':' if revision else ':') + name).decode()
+    for name in ('.private', '.local', '.work'):
+        if '.gitignore' in paths and not any(line.strip() in (name + '/', '/' + name + '/')
+                                               for line in content('.gitignore').splitlines()):
+            errors.append('.gitignore: missing root exclusion for ' + name)
+        if '.gitattributes' in paths and not any(line.split() in ([name, 'export-ignore'], ['/' + name, 'export-ignore'])
+                                                   for line in content('.gitattributes').splitlines()):
+            errors.append('.gitattributes: missing export exclusion for ' + name)
+    for name in ('.gitignore', '.gitattributes'):
+        if name in paths and any('AGENTS.md' in line and not line.lstrip().startswith('#')
+                                 for line in content(name).splitlines()):
+            errors.append(name + ': AGENTS.md must be public, not ignored or export-ignored')
+    email = subprocess.run(['git', '-C', str(root), 'config', '--local', '--get-all', 'user.email'],
+                           capture_output=True)
+    if email.stdout:
+        errors.append('.git/config: remove repository-local user.email override')
+    return errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('project', nargs='?', type=Path, default=Path.cwd())
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--staged', action='store_true', help='check index (the default)')
+    choice.add_argument('--revision', help='check a commit tree instead of the index')
+    args = parser.parse_args()
+    root = Path(git(args.project, 'rev-parse', '--show-toplevel').decode().strip())
+    errors = audit(root, args.revision)
+    if errors:
+        for error in errors:
+            print('check-publication: ' + error, file=sys.stderr)
+        return 1
+    print('Public source audit passed; ignored/untracked files are not publication inputs.')
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print('check-publication: unable to audit: ' + str(error), file=sys.stderr)
+        raise SystemExit(2)

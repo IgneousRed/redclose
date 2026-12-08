@@ -11,17 +11,17 @@ cp /usr/bin/true "$source_app/Contents/MacOS/RedClose"
 /usr/bin/plutil -insert CFBundleExecutable -string RedClose "$source_app/Contents/Info.plist"
 /usr/bin/plutil -insert CFBundleIdentifier -string local.redclose.install-fixture "$source_app/Contents/Info.plist"
 /usr/bin/codesign --force --sign - "$source_app" 2>/dev/null
-/bin/sh Tools/install-copy.sh "$source_app" "$destination" "$backup_root" > "$fixture/install-output.txt"
+/bin/sh tool/install-copy.sh "$source_app" "$destination" "$backup_root" > "$fixture/install-output.txt"
 /usr/bin/codesign --verify --strict "$destination"
 printf 'keep original\n' > "$destination/old-marker.txt"
 /usr/bin/ditto "$source_app" "$fixture/broken.app"
 printf 'invalid executable\n' > "$fixture/broken.app/Contents/MacOS/RedClose"
-if /bin/sh Tools/install-copy.sh "$fixture/broken.app" "$destination" "$backup_root" >"$fixture/expected-error.txt" 2>&1; then
+if /bin/sh tool/install-copy.sh "$fixture/broken.app" "$destination" "$backup_root" >"$fixture/expected-error.txt" 2>&1; then
     printf 'FAIL: invalid source unexpectedly installed\n' >&2
     exit 1
 fi
 [ "$(cat "$destination/old-marker.txt")" = 'keep original' ]
-/bin/sh Tools/install-copy.sh "$source_app" "$destination" "$backup_root" > "$fixture/install-output.txt"
+/bin/sh tool/install-copy.sh "$source_app" "$destination" "$backup_root" > "$fixture/install-output.txt"
 [ ! -f "$destination/old-marker.txt" ]
 [ "$(cat "$backup_root"/install.*/RedClose.app/old-marker.txt)" = 'keep original' ]
 /usr/bin/codesign --verify --strict "$destination"
@@ -43,7 +43,7 @@ mv() {
         *) /bin/mv "$@" ;;
     esac
 }
-. Tools/install-copy.sh
+. tool/install-copy.sh
 WRAPPER
 printf 'restore current\n' > "$destination/current-marker.txt"
 for failure_mode in error interrupt; do
@@ -69,10 +69,10 @@ agent="$fixture/legacy.plist"
 /usr/bin/plutil -insert Label -string local.redclose "$agent"
 /usr/bin/plutil -insert ProgramArguments -array "$agent"
 /usr/bin/plutil -insert ProgramArguments.0 -string "$destination/Contents/MacOS/RedClose" "$agent"
-/bin/sh Tools/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"
+/bin/sh tool/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"
 /usr/bin/plutil -insert Program -string /unrelated/executable "$agent"
-if /bin/sh Tools/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"; then exit 1; fi
+if /bin/sh tool/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"; then exit 1; fi
 /usr/bin/plutil -remove Program "$agent"
 /usr/bin/plutil -insert ProgramArguments.1 -string unexpected "$agent"
-if /bin/sh Tools/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"; then exit 1; fi
+if /bin/sh tool/validate-legacy.sh "$agent" "$destination/Contents/MacOS/RedClose"; then exit 1; fi
 printf 'PASS: disposable installation, invalid-build rejection, failed/interrupted replacement recovery, failed-restoration backup/cleanup and strict legacy-entry checks\n'

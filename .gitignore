@@ -1,12 +1,11 @@
-.work/
 .private/
 .local/
-.vendor/
+.work/
+**/.private/
+**/.local/
+**/.work/
 dist/
 cache/
 caches/
 .cache/
 .DS_Store
-AGENTS.md
-notes/
-docs/validation.md

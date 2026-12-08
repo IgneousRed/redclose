@@ -1,11 +1,7 @@
-AGENTS.md export-ignore
-**/AGENTS.md export-ignore
 .private export-ignore
 **/.private export-ignore
 .local export-ignore
 **/.local export-ignore
-.vendor export-ignore
-**/.vendor export-ignore
 .work export-ignore
 **/.work export-ignore
 dist export-ignore
@@ -18,5 +14,3 @@ caches export-ignore
 **/.cache export-ignore
 .DS_Store export-ignore
 **/.DS_Store export-ignore
-notes export-ignore
-docs/validation.md export-ignore

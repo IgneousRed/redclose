@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
-script_directory=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+script_directory=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 if [ "${1:-}" = "--legacy" ] && [ "$#" -eq 1 ]; then
     app="$HOME/Library/Application Support/RedClose/RedClose.app"
     agent="$HOME/Library/LaunchAgents/local.redclose.plist"
     entry_hash=""
     if [ -f "$agent" ]; then
-        if ! /bin/sh "$script_directory/Tools/validate-legacy.sh" "$agent" "$app/Contents/MacOS/RedClose"; then
+        if ! /bin/sh "$script_directory/tool/validate-legacy.sh" "$agent" "$app/Contents/MacOS/RedClose"; then
             printf 'Unrecognized login entry; nothing removed.\n' >&2
             exit 1
         fi
@@ -34,7 +34,7 @@ if [ "${1:-}" = "--legacy" ] && [ "$#" -eq 1 ]; then
     printf 'Removed the legacy app/startup entry. Preferences, logs and migration backups remain.\n'
     exit 0
 fi
-if [ "$#" -gt 1 ]; then printf 'Usage: ./uninstall.sh [app-path | --legacy]\n' >&2; exit 2; fi
+if [ "$#" -gt 1 ]; then printf 'Usage: ./script/uninstall [app-path | --legacy]\n' >&2; exit 2; fi
 app="${1:-$HOME/Applications/RedClose.app}"
 if [ "$(basename "$app")" != "RedClose.app" ] || [ ! -f "$app/Contents/MacOS/RedClose" ]; then
     printf 'Provide the path to the new RedClose.app; use --legacy for the old script installation.\n' >&2

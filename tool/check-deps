@@ -1,0 +1,12 @@
+#!/bin/sh
+# Read-only selected-provider inventory. No package-manager dependencies/locks.
+set -eu
+cd "$(dirname "$0")/.."
+printf 'No third-party packages or dependency locks. Selected Apple build inputs:\n'
+xcode-select -p
+xcrun --find swiftc
+xcrun swiftc --version
+xcrun --show-sdk-path
+xcrun --show-sdk-version
+xcrun --show-sdk-build-version
+printf 'Standalone Swift/SDK installations are not managed by this project.\n'

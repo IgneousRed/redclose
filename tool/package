@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
-./build.sh
+cd "$(dirname "$0")/.."
+./tool/build
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/RedClose.app/Contents/Info.plist)
 channel=$(/usr/libexec/PlistBuddy -c 'Print :RedCloseReleaseChannel' dist/RedClose.app/Contents/Info.plist)
 if [ -n "$channel" ]; then version="$version-$channel"; fi
@@ -11,7 +11,7 @@ trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 folder="RedClose-$version-$(uname -m)"
 mkdir -p "$scratch/$folder"
 /usr/bin/ditto dist/RedClose.app "$scratch/$folder/RedClose.app"
-cp docs/INSTALL.txt "$scratch/$folder/READ ME FIRST.txt"
+cp doc/INSTALL.txt "$scratch/$folder/READ ME FIRST.txt"
 cp LICENSE "$scratch/$folder/LICENSE"
 # Publish portable app files, not the build machine's extended attributes/ACLs.
 /usr/bin/ditto -c -k --norsrc --noextattr --noacl --keepParent "$scratch/$folder" "dist/$folder.zip"

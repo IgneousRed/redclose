@@ -6,7 +6,7 @@ Save prompts stay under the app's control. If window information is uncertain, R
 
 ## Install and start
 
-**Experimental [1.1.0-beta.2 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.2)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
+**Experimental [1.1.0-beta.3 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.3)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
 
 1. Extract the beta ZIP and move **RedClose.app** to `/Applications` or your user's `Applications` folder. No developer tools are needed for the packaged app.
 2. Open it. **This app is ad-hoc signed, not Developer ID signed or notarized.** If macOS blocks a download you trust, use **System Settings → Privacy & Security → Open Anyway**, where available. Managed Macs may prohibit this. RedClose does not remove quarantine or disable security controls. See [Apple's opening guidance](https://support.apple.com/en-us/102445).
@@ -35,29 +35,31 @@ RedClose reads close-button/window state, not document contents or window titles
 
 Quit RedClose before replacing the app. Install the new copy at the same location; settings are retained. Reopen it and check Accessibility and login status. No Apple developer account is required to build or use this project; users handle their Mac's approval steps.
 
-To remove a modern installation, turn off **Launch at login**, quit from the menu bar, move the app to the Trash, and remove its Accessibility entry. Optional source helper: `./uninstall.sh /path/to/RedClose.app` requires the app to be quit and unregisters its login item before removal. Preferences, old logs, backups and exported diagnostics remain unless you explicitly remove them. The old script installation can be removed with `./uninstall.sh --legacy`; this does not remove the new app.
+To remove a modern installation, turn off **Launch at login**, quit from the menu bar, move the app to the Trash, and remove its Accessibility entry. Optional source helper: `./script/uninstall /path/to/RedClose.app` requires the app to be quit and unregisters its login item before removal. Preferences, old logs, backups and exported diagnostics remain unless you explicitly remove them. The old script installation can be removed with `./script/uninstall --legacy`; this does not remove the new app.
 
-See [the packaged installation/removal guide](docs/INSTALL.txt) for exact retained-data locations.
+See [the packaged installation/removal guide](doc/INSTALL.txt) for exact retained-data locations.
 
 ## Build and verify
 
-Source builds require Xcode Command Line Tools. No dependency installation is needed.
+Source builds require Xcode Command Line Tools. No dependency installation is needed. `VERSION` and `resource/Info.plist` must describe the same release; the build rejects a mismatch.
 
 ```sh
-./build.sh           # Native-architecture ad-hoc-signed beta in dist/RedClose.app
-./build.sh --debug   # Native-architecture debug app in dist/Debug/RedClose.app
-./package.sh         # Local ZIP plus SHA-256; never uploads
-./test.sh            # Decision, settings, rollback, installation and icon checks
-./test-ui.sh         # Brief isolated debug UI smoke; no global monitoring/login changes
+./tool/build           # Native-architecture ad-hoc-signed beta in dist/RedClose.app
+./tool/build --debug   # Native-architecture debug app in dist/Debug/RedClose.app
+./tool/package         # Local ZIP plus SHA-256; never uploads
+./test/run             # Decision, settings, rollback, installation and icon checks
+./script/test-ui       # Brief isolated debug UI smoke; no global monitoring/login changes
 ```
 
-`./test-hide.sh` checks a native visible-window close-to-hide transition. `./test-windows.sh` opens disposable windows, minimizes/restores one and briefly switches Spaces/full-screen. Neither fixture clicks or quits your applications. See [validation and the remaining release checks](docs/TESTING.md).
+`./script/test-hide` checks a native visible-window close-to-hide transition. `./script/test-windows` opens disposable windows, minimizes/restores one and briefly switches Spaces/full-screen. Neither fixture clicks or quits your applications. See [validation and the remaining release checks](doc/TESTING.md).
 
-The optional `./install.sh` builds and opens a copy in `~/Applications`; it preserves the old script installation. Replacements require all RedClose copies to be quit, hold the instance lock through the full copy operation, and keep the prior installed app under Application Support. Ordinary login never builds or signs anything. Builds preserve the last verified generated app and reuse unchanged signed output.
+The optional `./script/install` builds and opens a copy in `~/Applications`; it preserves the old script installation. Replacements require all RedClose copies to be quit, hold the instance lock through the full copy operation, and keep the prior installed app under Application Support. Ordinary login never builds or signs anything. Builds preserve the last verified generated app and reuse unchanged signed output.
+
+The standalone `tool/check-publication` is copied unchanged from [nix-deps v0.2.0](https://github.com/IgneousRed/nix-deps/tree/edc0d5056a495abe2a5600940b1be4be203a5431) and requires Python 3.9+ and Git. Run `./tool/check-publication --staged` before committing and `./tool/check-publication --revision HEAD` before publishing. It checks the exact index or revision, not ignored local files; it is an accidental-disclosure guard, not a complete secret scanner. `./tool/check-deps` reports the selected Apple toolchain without installing anything.
 
 ## Implementation and compatibility
 
-`Sources/RedClose.swift` owns close detection and conservative quit decisions. `Preferences.swift` holds app rules and optional bounded activity. `AppController.swift` owns native AppKit UI and lifecycle; `LoginManagement.swift` manages single-instance ownership and explicit login migration. `Resources/Info.plist` holds version/deployment metadata and the public release URL. `Tools/MakeIcon.swift` draws the icon from source without external assets.
+`src/RedClose.swift` owns close detection and conservative quit decisions. `Preferences.swift` holds app rules and optional bounded activity. `AppController.swift` owns native AppKit UI and lifecycle; `LoginManagement.swift` manages single-instance ownership and explicit login migration. `resource/Info.plist` holds version/deployment metadata and the public release URL. `tool/MakeIcon.swift` draws the icon from source without external assets.
 
 The window-server query includes offscreen and full-screen windows. Three dynamically loaded private SkyLight functions distinguish closed window records from actual other-Space windows. If unavailable or uncertain, RedClose declines the affected quit. This dependency can break across macOS updates; this is a direct-download utility, not an App Store submission.
 

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Interactive native check: briefly opens disposable windows and switches Spaces.
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p .work
 scratch=$(mktemp -d "$PWD/.work/window-test.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
-xcrun swiftc -swift-version 5 -warnings-as-errors Sources/RedClose.swift Tests/WindowProbe.swift \
+xcrun swiftc -swift-version 5 -warnings-as-errors src/RedClose.swift test/WindowProbe.swift \
     -o "$scratch/window-probe" -framework AppKit -framework ApplicationServices
 for name in WindowProbe WindowObserver; do
     app="$scratch/$name.app"
