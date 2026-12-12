@@ -1,6 +1,6 @@
 REDCLOSE — READ ME FIRST
 
-EXPERIMENTAL 1.1.0-beta.3 — Apple Silicon (arm64) only.
+EXPERIMENTAL 1.1.0-beta.4 — Apple Silicon (arm64) only.
 Builds target macOS 13 or later; runtime checks were performed on macOS
 27.2.1 only. Older systems and Intel are unvalidated. This is not stable.
 
@@ -35,8 +35,9 @@ in your browser. It does not download or install updates.
 REMOVE
 Turn off Launch at login in RedClose settings, then Quit RedClose.
 Move the app to the Trash and remove it from the Accessibility list.
-For an unmigrated old script installation, use its uninstall.sh --legacy
-helper or unload its local.redclose login service before removing the plist.
+For an unmigrated installation, run ./script/uninstall --legacy from the
+RedClose source folder or unload its local.redclose login service before
+removing the plist.
 Do not just delete the old app while its KeepAlive launch agent is enabled.
 
 DATA LEFT BEHIND

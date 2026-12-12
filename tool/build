@@ -26,7 +26,13 @@ sdk_path=$(xcrun --show-sdk-path)
 sdk_version=$(xcrun --show-sdk-version)
 sdk_build=$(xcrun --show-sdk-build-version)
 build_key=$(printf '%s\n' "$source_hashes" "$compiler_path" "$compiler_version" "$sdk_path" "$sdk_version" "$sdk_build" "$mode" "$architecture" | /usr/bin/shasum -a 256)
-if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$build_key" ] && /usr/bin/codesign --verify --strict "$app" 2>/dev/null; then
+# A different signed build (including Debug) can also pass codesign. Bind the
+# input stamp to the executable containing the signature and resource seal.
+executable="$app/Contents/MacOS/RedClose"
+if [ -f "$stamp" ] && [ -f "$executable" ] &&
+    output_hash=$(/usr/bin/shasum -a 256 "$executable") &&
+    [ "$(cat "$stamp")" = "$build_key $output_hash" ] &&
+    /usr/bin/codesign --verify --strict "$app" 2>/dev/null; then
     printf 'Build is current; preserving its signature.\n'
     exit 0
 fi
@@ -58,5 +64,6 @@ if [ -d "$app" ]; then
     mv "$app" "$output/RedClose.previous.app"
 fi
 mv "$staged" "$app"
-printf '%s\n' "$build_key" > "$stamp"
+output_hash=$(/usr/bin/shasum -a 256 "$executable")
+printf '%s %s\n' "$build_key" "$output_hash" > "$stamp"
 printf 'Built %s/%s (ad-hoc signed; not notarized)\n' "$PWD" "$app"

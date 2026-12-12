@@ -6,12 +6,12 @@ Save prompts stay under the app's control. If window information is uncertain, R
 
 ## Install and start
 
-**Experimental [1.1.0-beta.3 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.3)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
+**Experimental [1.1.0-beta.4 download](https://github.com/IgneousRed/redclose/releases/tag/v1.1.0-beta.4)** for Apple Silicon (arm64). Builds target macOS 13 or later; runtime checks were performed on Apple Silicon with macOS 27.2.1 only. Older macOS versions and Intel have not been validated. This is not a stable release.
 
 1. Extract the beta ZIP and move **RedClose.app** to `/Applications` or your user's `Applications` folder. No developer tools are needed for the packaged app.
 2. Open it. **This app is ad-hoc signed, not Developer ID signed or notarized.** If macOS blocks a download you trust, use **System Settings → Privacy & Security → Open Anyway**, where available. Managed Macs may prohibit this. RedClose does not remove quarantine or disable security controls. See [Apple's opening guidance](https://support.apple.com/en-us/102445).
 3. In RedClose's setup window, choose **Open Accessibility Settings** and enable this copy. **Show RedClose in Finder** helps locate it if you need to add it manually. RedClose confirms permission independently; an old approval switch alone is not sufficient.
-4. Use the menu-bar icon to pause/resume, open Settings, or quit. **Launch at login** is opt-in.
+4. Use the menu-bar icon to pause/resume, open Settings, or quit. **Launch at login** is opt-in. A dash means approval is pending. Click it to open Login Items.
 
 An updated ad-hoc-signed build may need a fresh Accessibility approval: remove its old entry and add the new installed copy. Keep the app at its installed location rather than launching different copies from Downloads or the build directory.
 
@@ -19,7 +19,7 @@ An updated ad-hoc-signed build may need a fresh Accessibility approval: remove i
 
 The new app does not silently replace the old background app or its login entry. Open the new copy from Applications and choose **Settings → General → Replace Older Startup Entry**. This explicitly stops the old service, backs up its plist, and registers this copy using macOS Login Items. The old app is preserved for recovery. macOS may require login-item and Accessibility approval.
 
-If another modern copy is running, reopening RedClose brings that copy forward. If a running copy cannot be located, quit it and use **Retry Monitoring**. The shared instance lock prevents two monitors from running together. An inactive copy cannot change settings or login registration; it reloads the latest preferences when it takes ownership.
+If another modern copy is running, reopening RedClose brings that copy forward. If a running copy cannot be located, quit it and use **Retry Monitoring**. The shared instance lock prevents two monitors from running together. An inactive copy cannot change app rules or toggle login. Replacing an older startup entry while inactive requires a loaded legacy service. RedClose reloads the latest preferences when it takes ownership.
 
 ## Settings
 

@@ -23,16 +23,15 @@ struct CloseProgress {
     mutating func check(now: TimeInterval, originalOpen: Bool, windowCount: Int,
                         dialogOpen: Bool, serverCount: Int?, appHidden: Bool = false) -> CloseDecision {
         guard now - started < Timing.savePromptLimit else { return .stop }
-        // A save interaction breaks the link between this click and a later hide.
-        if dialogOpen { hiddenCloseAllowed = false }
-        // A retained window can reappear in AX while hidden too. Its next
-        // disappearance must not inherit an earlier visible-close confirmation.
-        if originalOpen {
-            empty = nil
-            disappeared = nil
-        }
+        // A hide can remove every window from AX. Remember contradictory
+        // evidence even if the dialog or additional window disappears later.
+        if dialogOpen || windowCount > 1 || (serverCount ?? 0) > 1 { hiddenCloseAllowed = false }
+        // Visible and hidden confirmations need uninterrupted observations.
+        // AX can drop all windows during a hide even if a server window remains.
+        if originalOpen || appHidden { empty = nil }
+        if originalOpen { disappeared = nil }
         if appHidden {
-            guard hiddenCloseAllowed, !dialogOpen,
+            guard hiddenCloseAllowed,
                   windowCount == (originalOpen ? 1 : 0), let serverCount else { return .stop }
             if serverCount > 0 {
                 hiddenSince = nil
@@ -142,11 +141,11 @@ func serverWindowCount(pid: pid_t) -> Int? {
 }
 
 func eligible(_ app: NSRunningApplication) -> Bool {
-    !app.isTerminated && app.activationPolicy == .regular
+    guard let url = app.bundleURL else { return false }
+    return !app.isTerminated && app.activationPolicy == .regular
         && app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         && app.bundleIdentifier != "com.apple.finder"
-        && app.bundleURL != nil
-        && !(app.bundleURL!.path.hasPrefix("/System/Library/"))
+        && !url.path.hasPrefix("/System/Library/")
 }
 
 struct CloseClick {
@@ -158,15 +157,19 @@ struct CloseClick {
     func acceptsRelease(at point: CGPoint) -> Bool { buttonFrame.contains(point) }
 }
 
-// Missing AX attributes are uncertainty, not permission to quit a retained window.
-func isOrdinaryWindow(_ window: AXUIElement) -> Bool {
-    guard attribute(window, kAXMinimizedAttribute) as? Bool == false,
-          attribute(window, kAXModalAttribute) as? Bool == false,
-          let children = attribute(window, kAXChildrenAttribute) as? [AXUIElement] else { return false }
-    return children.allSatisfy {
-        guard let role = attribute($0, kAXRoleAttribute) as? String else { return false }
-        return role != kAXSheetRole
+// A known dialog permits a longer save flow. Only a confirmed absence permits
+// hide inference. Keep looking for a sheet even after an unreadable child.
+func hasDialog(_ window: AXUIElement, read: (AXUIElement, String) -> CFTypeRef? = attribute) -> Bool? {
+    let modal = read(window, kAXModalAttribute) as? Bool
+    if modal == true { return true }
+    guard let children = read(window, kAXChildrenAttribute) as? [AXUIElement] else { return nil }
+    var result = modal
+    for child in children {
+        let role = read(child, kAXRoleAttribute) as? String
+        if role == kAXSheetRole { return true }
+        if role == nil { result = nil }
     }
+    return result
 }
 
 struct PendingClose {
@@ -260,7 +263,8 @@ final class RedClose {
             // of another window, including minimized or other-Space windows.
             let hiddenCloseAllowed = !app.isHidden && windows?.count == 1
                 && windows!.contains { CFEqual($0, window) }
-                && isOrdinaryWindow(window) && serverWindowCount(pid: pid) == 1
+                && attribute(window, kAXMinimizedAttribute) as? Bool == false
+                && hasDialog(window) == false && serverWindowCount(pid: pid) == 1
             click = CloseClick(app: app, window: window, buttonFrame: rect,
                                hiddenCloseAllowed: hiddenCloseAllowed)
         } else {
@@ -291,12 +295,15 @@ final class RedClose {
                 pending.removeValue(forKey: pid)
                 continue
             }
-            let originalOpen = windows.contains { CFEqual($0, close.click.window) }
-            let children = originalOpen ? attribute(close.click.window, kAXChildrenAttribute) as? [AXUIElement] ?? [] : []
-            let dialogOpen = children.contains { attribute($0, kAXRoleAttribute) as? String == kAXSheetRole }
-                || windows.contains { attribute($0, kAXModalAttribute) as? Bool == true }
+            let original = close.click.window
+            let originalOpen = windows.contains { CFEqual($0, original) }
+            let originalDialog = originalOpen ? hasDialog(original) : nil
+            let dialogOpen = originalDialog == true || windows.contains {
+                !CFEqual($0, original) && attribute($0, kAXModalAttribute) as? Bool == true
+            }
             let hidden = app.isHidden
-            if close.progress.hiddenCloseAllowed && originalOpen && !isOrdinaryWindow(close.click.window) {
+            if close.progress.hiddenCloseAllowed && originalOpen &&
+                (originalDialog != false || attribute(original, kAXMinimizedAttribute) as? Bool != false) {
                 close.progress.hiddenCloseAllowed = false
             }
             let serverCount = hidden || windows.isEmpty ? serverWindowCount(pid: pid) : nil

@@ -92,8 +92,8 @@ final class LoginManagement {
         self.operations = operations
     }
 
-    var detail: String {
-        if legacy.exists { return "An older startup entry exists. Replace it before enabling login for this copy." }
+    static func detail(for status: SMAppService.Status, legacyExists: Bool) -> String {
+        if legacyExists { return "An older startup entry exists. Replace it before enabling login for this copy." }
         switch status {
         case .enabled: return "This copy will open when you log in."
         case .requiresApproval: return "Allow RedClose in System Settings → General → Login Items."
@@ -112,19 +112,24 @@ final class LoginManagement {
     }
 
     // Called only after the user confirms migration. Preserve the old plist and app.
-    func migrate() throws {
+    func migrate(ownsInstance: Bool) throws {
         let source = try Data(contentsOf: legacy.plist)
         try legacy.validate(source)
         guard appURL.resolvingSymlinksInPath().path != legacy.support.appendingPathComponent("RedClose.app").resolvingSymlinksInPath().path else {
             throw SetupError.message("Move this app to Applications and open that copy before replacing the old startup entry.")
+        }
+        let service = "gui/\(getuid())/local.redclose"
+        let wasLegacyLoaded = try operations.launchctl(["print", service]) == 0
+        // A running legacy service can own the lock until bootout. A stale
+        // plist alone must never let an inactive copy change login settings.
+        guard ownsInstance || wasLegacyLoaded else {
+            throw SetupError.message("Quit the other copy of RedClose and choose Retry Monitoring before replacing the old startup entry.")
         }
         try FileManager.default.createDirectory(at: legacy.support, withIntermediateDirectories: true)
         let backup = legacy.support.appendingPathComponent("legacy-login-\(UUID().uuidString).plist")
         try source.write(to: backup, options: .atomic)
         let initialStatus = status
         let wasRegistered = initialStatus == .enabled || initialStatus == .requiresApproval
-        let service = "gui/\(getuid())/local.redclose"
-        let wasLegacyLoaded = try operations.launchctl(["print", service]) == 0
         var stoppedLegacy = false
         var registeredHere = false
         do {

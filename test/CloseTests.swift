@@ -84,6 +84,21 @@ enum CloseTests {
                    "Another or replacement AX window must block a hidden quit")
         }
         state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+        expect(state.check(now: 0.1, originalOpen: true, windowCount: 2, dialogOpen: false, serverCount: nil) == .wait,
+               "Another window permits the original close to finish normally")
+        expect(state.check(now: 0.2, originalOpen: false, windowCount: 0, dialogOpen: false,
+                           serverCount: 0, appHidden: true) == .stop,
+               "Hiding all windows must not erase evidence of a second window after the click")
+        state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+        expect(state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false,
+                           serverCount: 2, appHidden: true) == .stop,
+               "Multiple server windows cannot be a sole-window hide animation")
+        state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+        _ = state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 2)
+        expect(state.check(now: 0.2, originalOpen: false, windowCount: 0, dialogOpen: false,
+                           serverCount: 0, appHidden: true) == .stop,
+               "An earlier second server window also rules out hide inference")
+        state = CloseProgress(started: 0, hiddenCloseAllowed: true)
         expect(state.check(now: 0.1, originalOpen: true, windowCount: 1, dialogOpen: false,
                            serverCount: nil, appHidden: true) == .stop,
                "An unknown server result must block a hidden quit")
@@ -122,6 +137,17 @@ enum CloseTests {
                "A hidden reappearance must invalidate the earlier visible empty snapshot")
         expect(state.check(now: 0.52, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .quit,
                "A new visible disappearance must receive its own empty confirmation")
+        for count in [1, 0] {
+            state = CloseProgress(started: 0, hiddenCloseAllowed: true)
+            _ = state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0)
+            expect(state.check(now: 0.2, originalOpen: false, windowCount: 0, dialogOpen: false,
+                               serverCount: count, appHidden: true) == .wait,
+                   "A hidden snapshot with no AX windows must interrupt visible confirmation")
+            expect(state.check(now: 0.31, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .wait,
+                   "Unhiding must require a fresh visible confirmation even if AX stayed empty")
+            expect(state.check(now: 0.52, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .quit,
+                   "A continuously empty visible app can still quit")
+        }
         state = CloseProgress(started: 0, hiddenCloseAllowed: true)
         _ = state.check(now: 0.1, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 1)
         _ = state.check(now: 0.95, originalOpen: true, windowCount: 1, dialogOpen: false,
@@ -133,7 +159,27 @@ enum CloseTests {
         expect(state.check(now: 1.51, originalOpen: false, windowCount: 0, dialogOpen: false, serverCount: 0) == .quit,
                "The new visible close must finish without inheriting the old animation deadline")
         let app = NSRunningApplication.current
-        let click = CloseClick(app: app, window: AXUIElementCreateApplication(app.processIdentifier),
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        func dialog(modal: Bool?, roles: [String?]?) -> Bool? {
+            var index = 0
+            return hasDialog(element) { _, name in
+                switch name {
+                case kAXModalAttribute: return modal.map { $0 as CFBoolean }
+                case kAXChildrenAttribute: return roles.map { Array(repeating: element, count: $0.count) as CFArray }
+                case kAXRoleAttribute:
+                    defer { index += 1 }
+                    return roles![index].map { $0 as CFString }
+                default: preconditionFailure("Unexpected AX read")
+                }
+            }
+        }
+        expect(dialog(modal: false, roles: [kAXButtonRole]) == false, "A nonmodal window without sheets is ordinary")
+        expect(dialog(modal: true, roles: nil) == true, "A modal window alone confirms a dialog")
+        expect(dialog(modal: nil, roles: []) == nil, "Missing modal state is uncertain")
+        expect(dialog(modal: false, roles: nil) == nil, "Missing children are uncertain")
+        expect(dialog(modal: false, roles: [nil, kAXButtonRole]) == nil, "An unreadable child prevents hide inference")
+        expect(dialog(modal: nil, roles: [nil, kAXSheetRole]) == true, "A known sheet still permits saving")
+        let click = CloseClick(app: app, window: element,
                                buttonFrame: CGRect(x: -100, y: 50, width: 14, height: 14), hiddenCloseAllowed: false)
         expect(click.acceptsRelease(at: CGPoint(x: -95, y: 55)), "Negative screen coordinates must work")
         expect(!click.acceptsRelease(at: CGPoint(x: -60, y: 55)), "Dragging off the close button must cancel")

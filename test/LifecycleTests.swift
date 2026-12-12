@@ -21,7 +21,7 @@ enum LifecycleTests {
             return (legacy, data)
         }
 
-        for scenario in ["register-fails", "bootout-fails", "registered-bootout-fails", "approval-bootout-fails", "unregister-fails", "entry-changes", "remove-fails", "success", "not-loaded"] {
+        for scenario in ["register-fails", "bootout-fails", "registered-bootout-fails", "approval-bootout-fails", "unregister-fails", "entry-changes", "remove-fails", "legacy-owner", "not-loaded"] {
             let (legacy, original) = try fixture(scenario)
             defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: legacy.plist.deletingLastPathComponent().path) }
             var calls: [String] = []
@@ -57,8 +57,8 @@ enum LifecycleTests {
             }
             let manager = LoginManagement(legacy: legacy, appURL: root.appendingPathComponent("New.app"), operations: operations)
             var failure: Error?
-            do { try manager.migrate() } catch { failure = error }
-            let succeeds = scenario == "success" || scenario == "not-loaded"
+            do { try manager.migrate(ownsInstance: scenario != "legacy-owner") } catch { failure = error }
+            let succeeds = scenario == "legacy-owner" || scenario == "not-loaded"
             expect((failure == nil) == succeeds, "Migration result for \(scenario)")
             let backups = try fm.contentsOfDirectory(at: legacy.support, includingPropertiesForKeys: nil)
                 .filter { $0.lastPathComponent.hasPrefix("legacy-login-") }
@@ -92,8 +92,19 @@ enum LifecycleTests {
         var operations = LoginOperations()
         operations.status = { preconditionFailure("No system query expected for same-copy migration") }
         let manager = LoginManagement(legacy: legacy, appURL: alias, operations: operations)
-        expect((try? manager.migrate()) == nil && (try? Data(contentsOf: legacy.plist)) == original,
+        expect((try? manager.migrate(ownsInstance: true)) == nil && (try? Data(contentsOf: legacy.plist)) == original,
                "A symlink to the legacy app cannot migrate by stopping itself")
+
+        let (stale, entry) = try fixture("inactive-copy")
+        operations.launchctl = { arguments in
+            precondition(arguments.first == "print", "An inactive copy must not change services")
+            return 1
+        }
+        operations.status = { preconditionFailure("Refuse inactive migration before touching login registration") }
+        operations.register = { preconditionFailure("An inactive copy cannot register itself") }
+        let inactive = LoginManagement(legacy: stale, operations: operations)
+        expect((try? inactive.migrate(ownsInstance: false)) == nil && (try? Data(contentsOf: stale.plist)) == entry,
+               "An unloaded legacy entry cannot authorize an inactive copy to replace it")
 
         let lockDirectory = root.appendingPathComponent("lock")
         let competing = InstanceLock()

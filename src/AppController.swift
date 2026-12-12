@@ -344,11 +344,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
         pauseCheck.state = preferences.paused ? .on : .off
         accessMenu.isHidden = watcher.hasPermission
         accessLabel.stringValue = watcher.hasPermission ? "Accessibility access is available." : "Accessibility access has not been confirmed for this copy."
-        loginCheck.state = !debugPreview && login.status == .enabled ? .on : .off
-        if !debugPreview && login.status == .requiresApproval { loginCheck.state = .mixed }
-        loginCheck.isEnabled = canControl && !debugPreview && !login.legacy.exists
-        loginLabel.stringValue = debugPreview ? "Login changes are disabled in this preview." : login.detail
-        migrateButton.isHidden = debugPreview || !login.legacy.exists
+        let legacyExists = !debugPreview && login.legacy.exists
+        let loginStatus: SMAppService.Status = debugPreview ? .notRegistered : login.status
+        showLoginStatus(loginStatus)
+        loginCheck.isEnabled = canControl && !debugPreview && !legacyExists
+        loginLabel.stringValue = debugPreview ? "Login changes are disabled in this preview."
+            : LoginManagement.detail(for: loginStatus, legacyExists: legacyExists)
+        migrateButton.isHidden = !legacyExists
+        migrateButton.isEnabled = !startupFailed && !debugPreview
         retryButton.isHidden = debugPreview || ownsInstance
         recoveryLabel.stringValue = recoveryWarning ? "Saved settings could not be read. RedClose is paused. Review your app rules before resuming. Changing a setting saves a recovery copy before replacing the unreadable settings." : ""
         recoveryLabel.isHidden = !recoveryWarning
@@ -440,6 +443,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
 
     func tableViewSelectionDidChange(_ notification: Notification) { refresh() }
 
+    private func showLoginStatus(_ status: SMAppService.Status) {
+        // A two-state checkbox displays .mixed as on. Enable the third state
+        // only while approval is pending so a normal off click still goes to on.
+        loginCheck.allowsMixedState = status == .requiresApproval
+        loginCheck.state = status == .requiresApproval ? .mixed : (status == .enabled ? .on : .off)
+    }
+
     @objc private func toggleLogin() {
         guard canControl && !debugPreview else { return }
         do {
@@ -460,7 +470,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
     }
 
     @objc private func migrateLogin() {
-        guard !debugPreview else { return }
+        guard !debugPreview && !startupFailed else { return }
         let alert = NSAlert()
         alert.messageText = "Use this copy of RedClose at login?"
         alert.informativeText = "This stops the older background copy and replaces its startup entry with this app’s login registration. The old app and a backup of its startup entry are kept. You may need to approve the new login item and Accessibility access."
@@ -468,7 +478,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
-            try login.migrate()
+            try login.migrate(ownsInstance: ownsInstance)
             startWatcher()
             // launchctl may return before the old process releases its lock.
             if !ownsInstance {
@@ -509,7 +519,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
         Accessibility: \(watcher.hasPermission ? "available" : "not confirmed")
         Other-Space query support: \(spaceQueryAvailable ? "available" : "unavailable — uncertain windows prevent quitting")
         App scope: \(preferences.scope == .allExcept ? "all except listed" : "selected only") (\(preferences.rules.count) rules)
-        Launch at login: \(debugPreview ? "preview" : login.detail)
+        Launch at login: \(debugPreview ? "preview" : loginLabel.stringValue)
         Activity: \(activity.enabled ? "on, memory only" : "off")
 
         \(activity.entries.isEmpty ? "No recent activity recorded." : activity.text)
@@ -517,7 +527,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
     }
 
     private func refreshDiagnostics() {
-        let text = diagnostics
+        // showSettings refreshes the preview when the window reopens. Avoid
+        // formatting the entire activity history on each background event.
+        let text = window.isVisible ? diagnostics : ""
         if diagnosticText.string != text { diagnosticText.string = text }
     }
 
@@ -610,6 +622,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
                 NSApp.terminate(nil)
                 return
             }
+            showLoginStatus(.requiresApproval)
+            precondition(loginCheck.state == .mixed && loginCheck.cell?.nextState == NSControl.StateValue.on.rawValue)
+            showLoginStatus(.enabled)
+            precondition(loginCheck.state == .on && loginCheck.cell?.nextState == NSControl.StateValue.off.rawValue)
+            showLoginStatus(.notRegistered)
+            precondition(loginCheck.state == .off && loginCheck.cell?.nextState == NSControl.StateValue.on.rawValue)
             togglePause()
             precondition(preferences.paused)
             scopePicker.selectItem(at: 1)
@@ -621,8 +639,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTa
             updated.recordActivity = true
             save(updated)
             precondition(preferences.allows(bundleID: "local.redclose.fixture"))
-            activity.record("Example App kept running: another window remains.")
-            refresh()
+            window.orderOut(nil)
+            watcher.onActivity?("Example App kept running: another window remains.")
+            precondition(activity.entries.count == 1 && diagnosticText.string.isEmpty)
+            showSettings()
+            precondition(diagnosticText.string.contains("Example App kept running"))
             rulesTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
             historyCheck.state = .off
             toggleHistory()
